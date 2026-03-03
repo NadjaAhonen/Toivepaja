@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Toivepaja 🎁</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone@7.23.2/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    body { background: linear-gradient(135deg, #ffe0f0, #fff8e1); min-height: 100vh; padding: 20px; }
+    .container { max-width: 700px; margin: 0 auto; }
+    .card { background: white; border-radius: 16px; padding: 20px; margin-bottom: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    .card.completed { background: #f0f0f0; opacity: 0.85; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 20px; background: white; padding: 6px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .tab { flex: 1; padding: 10px; text-align: center; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem; color: #888; transition: all 0.2s; }
+    .tab.active { background: linear-gradient(135deg, #e91e8c, #ff6b6b); color: white; }
+    .btn { padding: 10px 20px; border-radius: 25px; border: none; cursor: pointer; font-size: 0.9rem; font-weight: 600; transition: opacity 0.2s; }
+    .btn-pink { background: linear-gradient(135deg, #e91e8c, #ff6b6b); color: white; }
+    .btn-pink:hover { opacity: 0.9; }
+    .btn-gray { background: #f3f3f3; color: #555; }
+    .btn-gray:hover { background: #e0e0e0; }
+    .btn-red { background: #ffebee; color: #e53935; }
+    .btn-red:hover { background: #ffcdd2; }
+    .btn-off { background: #ccc; color: #888; cursor: not-allowed; }
+    .progress-wrap { background: #eee; border-radius: 20px; height: 14px; overflow: hidden; margin-bottom: 8px; }
+    .progress-bar { height: 100%; border-radius: 20px; background: linear-gradient(90deg, #e91e8c, #ff6b6b); transition: width 0.4s; }
+    .progress-bar.full { background: #aaa; }
+    .input { width: 100%; padding: 10px 14px; border: 2px solid #eee; border-radius: 10px; font-size: 0.95rem; outline: none; margin-bottom: 12px; font-family: inherit; }
+    .input:focus { border-color: #e91e8c; }
+    .textarea { width: 100%; padding: 10px 14px; border: 2px solid #eee; border-radius: 10px; font-size: 0.95rem; outline: none; margin-bottom: 12px; font-family: inherit; resize: vertical; min-height: 70px; }
+    .textarea:focus { border-color: #e91e8c; }
+    .label { display: block; font-size: 0.9rem; color: #555; margin-bottom: 5px; font-weight: 600; }
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 999; padding: 20px; }
+    .modal { background: white; border-radius: 20px; padding: 28px; width: 100%; max-width: 440px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); max-height: 90vh; overflow-y: auto; }
+    .chip { background: linear-gradient(135deg, #fce4ec, #fff8e1); border: 1px solid #f8bbd0; border-radius: 25px; padding: 6px 16px; font-weight: 700; color: #c2185b; font-family: Georgia, serif; display: inline-block; margin: 4px; }
+    .badge-full { background: #aaa; color: white; border-radius: 25px; padding: 6px 16px; font-size: 0.9rem; display: inline-block; }
+    .green-box { background: #e8f5e9; border: 2px solid #66bb6a; border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; }
+    .mobilepay-box { background: #e8f5ff; border: 2px dashed #2196f3; border-radius: 12px; padding: 16px; text-align: center; margin-bottom: 16px; }
+    .greeting-card { margin-top: 20px; background: linear-gradient(135deg, #fff0f8, #ffe8f5, #fff8e1); border: 3px solid #e91e8c; border-radius: 20px; padding: 24px; position: relative; overflow: hidden; }
+    .print-btn { background: linear-gradient(135deg, #e91e8c, #ff6b6b); color: white; border: none; border-radius: 25px; padding: 12px 28px; font-size: 1rem; font-weight: 700; cursor: pointer; display: block; margin: 0 auto; }
+    .print-btn:hover { opacity: 0.9; }
+    .empty { text-align: center; padding: 30px; color: #aaa; font-size: 1.1rem; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .mt8 { margin-top: 8px; }
+    .mb12 { margin-bottom: 12px; }
+    .mb16 { margin-bottom: 16px; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+
+const { useState, useEffect } = React;
+const MAX_WISHES = 5;
+
+// =====================
+// MODAL
+// =====================
+function Modal({ wish, onClose, onContribute }) {
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState("");
+  const [message, setMessage] = useState("");
+
+  const parsed = Number(amount);
+  const remaining = Math.max(0, wish.targetAmount - wish.collectedAmount);
+  const valid = name.trim().length > 0 && parsed > 0;
+
+  const mpLink = wish.mobilePayNumber
+    ? "mobilepay://send?phone=" + wish.mobilePayNumber.replace(/\s/g,"") + "&amount=" + (parsed||"") + "&comment=" + encodeURIComponent(wish.title)
+    : null;
+
+  function confirm() {
+    if (!valid) return;
+    onContribute(wish.id, {
+      name: name.trim(),
+      amount: parsed,
+      message: message.trim(),
+      timestamp: new Date().toLocaleDateString("fi-FI")
+    });
+  }
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <h2 style={{color:"#e91e8c", marginBottom:12}}>💳 Osallistu toiveeseen</h2>
+
+        <div style={{background:"linear-gradient(135deg,#fff0f8,#fff8e1)", borderRadius:12, padding:"12px 16px", marginBottom:16}}>
+          <div style={{fontWeight:700, color:"#333", marginBottom:4}}>🌟 {wish.title}</div>
+          <div style={{fontSize:"0.85rem", color:"#888"}}>
+            Tavoite: <strong>{wish.targetAmount} €</strong> — Kerätty: <strong style={{color:"#e91e8c"}}>{wish.collectedAmount} €</strong> — Puuttuu: <strong>{remaining} €</strong>
+          </div>
+        </div>
+
+        <div className="green-box">
+          <div style={{fontWeight:700, color:"#2e7d32", marginBottom:4}}>💡 Osallistu omalla summallasi!</div>
+          <div style={{fontSize:"0.85rem", color:"#388e3c"}}>Voit laittaa minkä tahansa summan — vaikka 5 €. Pienetkin summat keräävät yhdessä ison lahjan! 🎉</div>
+        </div>
+
+        <label className="label">Nimesi *</label>
+        <input className="input" type="text" placeholder="esim. Tiina" value={name} onChange={e => setName(e.target.value)} />
+
+        <label className="label">Lahjoitussumma (€) *</label>
+        <input className="input" type="number" placeholder="esim. 5, 10, 20..." min="1" value={amount} onChange={e => setAmount(e.target.value)} />
+        <div style={{fontSize:"0.8rem", color:"#888", marginTop:-8, marginBottom:12}}>Summa on täysin vapaa — ei minimi eikä maksimi 🙌</div>
+
+        <label className="label">✉️ Viesti korttiin (vapaaehtoinen)</label>
+        <textarea className="textarea" placeholder="esim. Hyvää syntymäpäivää! 🎂" value={message} onChange={e => setMessage(e.target.value)} />
+        <div style={{fontSize:"0.8rem", color:"#aaa", marginTop:-8, marginBottom:16}}>Viestisi ilmestyy automaattisesti onnittelukorttiin 🎊</div>
+
+        {mpLink && parsed > 0 && (
+          <div className="mobilepay-box">
+            <div style={{fontWeight:800, color:"#2196f3", fontSize:"1.2rem", marginBottom:6}}>MobilePay</div>
+            <p style={{color:"#1565c0", marginBottom:6}}>Maksa <strong>{parsed} €</strong>:</p>
+            <a href={mpLink} style={{color:"#1565c0", fontWeight:700, fontSize:"0.95rem"}}>📲 Avaa MobilePay ({wish.mobilePayNumber})</a>
+          </div>
+        )}
+
+        {!wish.mobilePayNumber && (
+          <div style={{background:"#fff8e1", border:"1px dashed #ffc107", borderRadius:10, padding:12, marginBottom:16, fontSize:"0.85rem", color:"#666"}}>
+            💡 Sopikaa maksutavasta erikseen syntymäpäivälapsen kanssa.
+          </div>
+        )}
+
+        <div className="row" style={{justifyContent:"flex-end", marginTop:8}}>
+          <button className="btn btn-gray" onClick={onClose}>Peruuta</button>
+          <button className={"btn " + (valid ? "btn-pink" : "btn-off")} onClick={confirm} disabled={!valid}>✅ Olen maksanut!</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// =====================
+// GREETING CARD
+// =====================
+function GreetingCard({ wish }) {
+  const withMsg = wish.contributors.filter(c => c.message);
+  const all = wish.contributors;
+
+  function handlePrint() {
+    const w = window.open("","_blank","width=800,height=700");
+    w.document.write(`<!DOCTYPE html><html lang="fi"><head><meta charset="UTF-8"/>
+    <title>Onnittelukortti</title>
+    <style>
+      *{box-sizing:border-box;margin:0;padding:0;font-family:Georgia,serif}
+      body{background:white;padding:40px}
+      .card{max-width:620px;margin:0 auto;border:3px solid #e91e8c;border-radius:20px;padding:36px;background:linear-gradient(135deg,#fff0f8,#ffe8f5,#fff8e1);position:relative}
+      .header{text-align:center;margin-bottom:24px;border-bottom:2px dashed #f8bbd0;padding-bottom:20px}
+      .header h1{font-size:2rem;color:#e91e8c;margin-bottom:4px}
+      .sub{color:#888;font-family:sans-serif;font-size:0.9rem}
+      .wishbox{background:white;border-radius:12px;padding:14px 18px;margin-bottom:20px;border-left:5px solid #e91e8c}
+      .wishbox h3{color:#333;margin-bottom:4px}
+      .wishbox .amt{color:#e91e8c;font-weight:700;font-size:1.1rem;margin-top:6px}
+      .msg{background:white;border-radius:12px;padding:14px;margin-bottom:12px;border-left:4px solid #e91e8c;page-break-inside:avoid}
+      .msg-text{font-style:italic;color:#444;margin-bottom:8px;line-height:1.6}
+      .msg-name{color:#e91e8c;font-weight:700}
+      .msg-date{color:#bbb;font-size:0.85rem;font-family:sans-serif}
+      .sigs{background:white;border-radius:12px;padding:16px;margin-top:16px;page-break-inside:avoid}
+      .sigs h3{color:#888;margin-bottom:12px;font-family:sans-serif;font-size:1rem;font-weight:600}
+      .sigs-grid{display:flex;flex-wrap:wrap;gap:10px}
+      .chip{background:linear-gradient(135deg,#fce4ec,#fff8e1);border:1px solid #f8bbd0;border-radius:25px;padding:8px 20px;font-weight:700;color:#c2185b}
+      .total{text-align:center;margin-top:16px;padding:14px;background:rgba(233,30,140,0.06);border-radius:12px;border:1px dashed #f48fb1}
+      .total-amt{font-size:1.4rem;color:#e91e8c;font-weight:700}
+      .footer{text-align:center;margin-top:20px;padding-top:16px;border-top:2px dashed #f8bbd0;color:#ccc;font-size:0.8rem;font-family:sans-serif}
+      @media print{body{padding:10px}}
+    </style></head><body>
+    <div class="card">
+      <div style="position:absolute;top:16px;right:20px;font-size:3rem;opacity:0.08">🎂</div>
+      <div style="position:absolute;bottom:16px;left:20px;font-size:2.5rem;opacity:0.08">🎁</div>
+      <div class="header">
+        <div style="font-size:3rem;margin-bottom:8px">🎊</div>
+        <h1>Onnittelukortti</h1>
+        <div class="sub">Luotu Toivepajassa</div>
+      </div>
+      <div class="wishbox">
+        <h3>🌟 ${wish.title}</h3>
+        ${wish.description ? `<p style="color:#777;font-size:0.9rem;font-family:sans-serif;margin-top:4px">${wish.description}</p>` : ""}
+        <div class="amt">Kerätty: ${wish.collectedAmount} € / ${wish.targetAmount} €</div>
+      </div>
+      ${withMsg.length > 0 ? `
+        <div style="color:#c2185b;font-weight:700;margin-bottom:12px;font-size:1.05rem">✉️ Viestit</div>
+        ${withMsg.map(c => `
+          <div class="msg">
+            <div class="msg-text">"${c.message}"</div>
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span class="msg-name">— ${c.name}</span>
+              <span class="msg-date">${c.timestamp||""}</span>
+            </div>
+          </div>`).join("")}
+      ` : ""}
+      <div class="sigs">
+        <h3>✍️ Allekirjoitukset (${all.length} lahjanantajaa)</h3>
+        <div class="sigs-grid">
+          ${all.map(c => `<div class="chip">${c.name}</div>`).join("")}
+        </div>
+      </div>
+      <div class="total">
+        <div class="total-amt">🎁 ${wish.collectedAmount} €</div>
+        <div style="color:#888;font-size:0.9rem;font-family:sans-serif;margin-top:4px">${all.length} henkilöä osallistui tähän lahjaan</div>
+      </div>
+      <div class="footer">Tulostettu Toivepajasta • ${new Date().toLocaleDateString("fi-FI")}</div>
+    </div>
+    <script>window.onload=function(){window.print();window.onafterprint=function(){window.close()}}<\/script>
+    </body></html>`);
+    w.document.close();
+  }
+
+  return (
+    <div className="greeting-card">
+      <div style={{position:"absolute", top:10, right:15, fontSize:"3rem", opacity:0.08}}>🎂</div>
+      <div style={{position:"absolute", bottom:10, left:15, fontSize:"2.5rem", opacity:0.08}}>🎁</div>
+
+      <div style={{textAlign:"center", marginBottom:16}}>
+        <div style={{fontSize:"2rem"}}>🎊</div>
+        <div style={{fontSize:"1.4rem", fontWeight:800, color:"#e91e8c", fontFamily:"Georgia,serif"}}>Onnittelukortti</div>
+        <div style={{fontSize:"0.9rem", color:"#888", marginTop:4}}>Lahja: <strong>{wish.title}</strong></div>
+      </div>
+
+      {withMsg.map((c,i) => (
+        <div key={i} style={{background:"white", borderRadius:12, padding:"12px 16px", marginBottom:10, borderLeft:"4px solid #e91e8c"}}>
+          <div style={{fontStyle:"italic", color:"#444", marginBottom:6, lineHeight:1.5}}>"{c.message}"</div>
+          <div style={{display:"flex", justifyContent:"space-between"}}>
+            <span style={{color:"#e91e8c", fontWeight:700}}>— {c.name}</span>
+            <span style={{color:"#bbb", fontSize:"0.8rem"}}>{c.timestamp}</span>
+          </div>
+        </div>
+      ))}
+
+      <div style={{background:"white", borderRadius:12, padding:"14px 16px", marginBottom:16}}>
+        <div style={{fontSize:"0.85rem", color:"#888", marginBottom:10, fontWeight:600}}>✍️ Allekirjoitukset:</div>
+        <div style={{display:"flex", flexWrap:"wrap", gap:8}}>
+          {all.map((c,i) => <span key={i} className="chip">{c.name}</span>)}
+        </div>
+      </div>
+
+      <div style={{textAlign:"center", padding:10, background:"rgba(233,30,140,0.06)", borderRadius:10, marginBottom:16}}>
+        🎁 Yhteensä: <strong style={{color:"#e91e8c"}}>{wish.collectedAmount} €</strong> — {all.length} lahjanantajaa
+      </div>
+
+      <button className="print-btn" onClick={handlePrint}>🖨️ Tulosta onnittelukortti</button>
+      <div style={{textAlign:"center", fontSize:"0.8rem", color:"#bbb", marginTop:8}}>Avautuu uuteen ikkunaan • sisältää kaikki viestit ja allekirjoitukset</div>
+    </div>
+  );
+}
+
+// =====================
+// WISH CARD
+// =====================
+function WishCard({ wish, isOwner, onDelete, onContribute }) {
+  const [showCard, setShowCard] = useState(false);
+  const pct = Math.min((wish.collectedAmount / wish.targetAmount) * 100, 100);
+  const done = wish.collectedAmount >= wish.targetAmount;
+  const remaining = Math.max(0, wish.targetAmount - wish.collectedAmount);
+
+  return (
+    <div className={"card " + (done ? "completed" : "")}>
+      <div style={{display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:10}}>
+        <div>
+          <div style={{fontSize:"1.2rem", fontWeight:700, color:"#333"}}>{done ? "✅ " : "🌟 "}{wish.title}</div>
+          {wish.description && <div style={{color:"#666", fontSize:"0.9rem", marginTop:4}}>{wish.description}</div>}
+        </div>
+        <div style={{color:"#e91e8c", fontWeight:600, marginLeft:10, whiteSpace:"nowrap"}}>{wish.targetAmount} €</div>
+      </div>
+
+      <div className="progress-wrap">
+        <div className={"progress-bar " + (done ? "full" : "")} style={{width: pct + "%"}} />
+      </div>
+
+      <div style={{fontSize:"0.85rem", color:"#888", marginBottom:12}}>
+        {done
+          ? <span style={{color:"#4caf50", fontWeight:700}}>🎉 Tavoite saavutettu!</span>
+          : <><strong>{wish.collectedAmount} €</strong> kerätty — <strong>{remaining} €</strong> puuttuu — {wish.contributors.length} osallistujaa</>
+        }
+      </div>
+
+      {wish.contributors.length > 0 && (
+        <div style={{marginBottom:12, padding:"8px 12px", background:"#fff8e1", borderRadius:8}}>
+          <div style={{fontSize:"0.8rem", color:"#888", marginBottom:6}}>👥 Osallistujat:</div>
+          {wish.contributors.map((c,i) => (
+            <div key={i} style={{display:"flex", justifyContent:"space-between", fontSize:"0.9rem", color:"#555", paddingBottom:2}}>
+              <span>👤 {c.name}</span>
+              <span style={{color:"#e91e8c", fontWeight:600}}>{c.amount} €</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="row">
+        {done
+          ? <span className="badge-full">💸 Kerätty täyteen!</span>
+          : <button className="btn btn-pink" onClick={onContribute}>💳 Osallistu haluamallasi summalla</button>
+        }
+        {wish.contributors.length > 0 && (
+          <button className="btn btn-gray" onClick={() => setShowCard(!showCard)}>
+            {showCard ? "Piilota kortti" : "💌 Näytä onnittelukortti"}
+          </button>
+        )}
+        {isOwner && (
+          <button className="btn btn-red" style={{marginLeft:"auto"}} onClick={onDelete}>🗑️ Poista</button>
+        )}
+      </div>
+
+      {showCard && wish.contributors.length > 0 && <GreetingCard wish={wish} />}
+    </div>
+  );
+}
+
+// =====================
+// ADD WISH
+// =====================
+function AddWish({ onAdd, wishCount }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const [desc, setDesc] = useState("");
+  const [amount, setAmount] = useState("");
+  const [mpNum, setMpNum] = useState("");
+  const full = wishCount >= MAX_WISHES;
+  const valid = title.trim() && Number(amount) > 0;
+
+  function submit() {
+    if (!valid) return;
+    onAdd({ title, description: desc, targetAmount: amount, mobilePayNumber: mpNum });
+    setTitle(""); setDesc(""); setAmount(""); setMpNum(""); setOpen(false);
+  }
+
+  return (
+    <div className="card">
+      <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom: open ? 16 : 0}}>
+        <h2 style={{color:"#e91e8c", fontSize:"1.2rem"}}>✏️ Lisää toive</h2>
+        <div className="row">
+          <span style={{fontSize:"0.85rem", color: full ? "#e53935" : "#aaa", fontWeight: full ? 700 : 400}}>{wishCount}/{MAX_WISHES}</span>
+          {!full && <button className="btn btn-pink" style={{padding:"8px 16px", fontSize:"0.85rem"}} onClick={() => setOpen(!open)}>{open ? "Peruuta" : "+ Uusi toive"}</button>}
+        </div>
+      </div>
+
+      {full && <p style={{color:"#e53935", fontSize:"0.9rem"}}>Maksimimäärä ({MAX_WISHES}) toivetta saavutettu.</p>}
+
+      {open && !full && (
+        <>
+          <label className="label">Toiveen nimi *</label>
+          <input className="input" type="text" placeholder="Kirjoita mitä tahansa toiveeksesi..." value={title} onChange={e => setTitle(e.target.value)} />
+
+          <label className="label">Kuvaus (vapaaehtoinen)</label>
+          <textarea className="textarea" placeholder="Kerro lisää toiveestasi..." value={desc} onChange={e => setDesc(e.target.value)} />
+
+          <label className="label">Tavoitesumma (€) *</label>
+          <input className="input" type="number" placeholder="esim. 50" min="1" value={amount} onChange={e => setAmount(e.target.value)} />
+
+          <label className="label">MobilePay-numero (vapaaehtoinen)</label>
+          <input className="input" type="text" placeholder="esim. +358401234567" value={mpNum} onChange={e => setMpNum(e.target.value)} />
+
+          <button className={"btn " + (valid ? "btn-pink" : "btn-off")} onClick={submit} disabled={!valid}>Lisää toive 🎁</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+// =====================
+// APP
+// =====================
+function App() {
+  const [wishes, setWishes] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("toivepaja_wishes")) || []; }
+    catch { return []; }
+  });
+  const [name, setName] = useState(() => localStorage.getItem("toivepaja_name") || "");
+  const [nameInput, setNameInput] = useState("");
+  const [view, setView] = useState("owner");
+  const [modal, setModal] = useState(null);
+
+  useEffect(() => {
+    localStorage.setItem("toivepaja_wishes", JSON.stringify(wishes));
+  }, [wishes]);
+
+  function saveName() {
+    if (!nameInput.trim()) return;
+    setName(nameInput.trim());
+    localStorage.setItem("toivepaja_name", nameInput.trim());
+    setNameInput("");
+  }
+
+  function addWish(w) {
+    if (wishes.length >= MAX_WISHES) return;
+    setWishes([...wishes, {
+      id: Date.now(),
+      title: w.title,
+      description: w.description,
+      targetAmount: Number(w.targetAmount),
+      mobilePayNumber: w.mobilePayNumber,
+      contributors: [],
+      collectedAmount: 0
+    }]);
+  }
+
+  function deleteWish(id) { setWishes(wishes.filter(w => w.id !== id)); }
+
+  function contribute(wishId, contributor) {
+    setWishes(wishes.map(w => {
+      if (w.id !== wishId) return w;
+      return { ...w, collectedAmount: w.collectedAmount + contributor.amount, contributors: [...w.contributors, contributor] };
+    }));
+    setModal(null);
+  }
+
+  return (
+    <div style={{background:"linear-gradient(135deg,#ffe0f0,#fff8e1)", minHeight:"100vh", padding:20}}>
+      <div className="container">
+
+        <div style={{textAlign:"center", padding:"30px 0 20px"}}>
+          <h1 style={{fontSize:"2.5rem", color:"#e91e8c", textShadow:"1px 1px 3px rgba(0,0,0,0.1)"}}>🎁 Toivepaja</h1>
+          <p style={{color:"#777", marginTop:6}}>Ei lahjoja — vaan oikeita toiveita!</p>
+        </div>
+
+        <div className="tabs">
+          <div className={"tab " + (view==="owner" ? "active" : "")} onClick={() => setView("owner")}>👑 Syntymäpäivälapsi</div>
+          <div className={"tab " + (view==="guest" ? "active" : "")} onClick={() => setView("guest")}>🎀 Vieras</div>
+        </div>
+
+        
